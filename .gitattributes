@@ -1,11 +1,6 @@
-# Packagist installs axvilab/wiretap-laravel from this repository's root. Only the PHP package
-# goes into the Composer archive: composer.json, LICENSE, README.md and php/ without its tests.
-/* export-ignore
-/composer.json -export-ignore
-/LICENSE -export-ignore
-/README.md -export-ignore
-/php -export-ignore
-/php/* export-ignore
-/php/src -export-ignore
-/php/config -export-ignore
-/php/README.md -export-ignore
+/.github export-ignore
+/tests export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/phpunit.xml export-ignore
+/CHANGELOG.md export-ignore

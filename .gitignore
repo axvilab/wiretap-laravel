@@ -1,30 +1,10 @@
-# PHP
-vendor/
-node_modules/
-.phpunit.cache/
-.phpunit.result.cache
-*.sqlite
-*.sqlite-journal
+/vendor/
 /composer.lock
-tests/compatibility/composer.lock
-
-# DuckDB
-*.duckdb
-*.duckdb.wal
-
-# IDE
+/.phpunit.cache/
+.phpunit.result.cache
+/tests/compatibility/vendor/
+/tests/compatibility/composer.lock
+/tests/compatibility/.phpunit.cache/
 .idea/
 .vscode/
-*.swp
-
-# OS
 .DS_Store
-Thumbs.db
-
-# Docker volumes
-mysql-data/
-
-# Env
-.env
-.env.local
-

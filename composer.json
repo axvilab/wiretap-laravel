@@ -22,8 +22,8 @@
         }
     ],
     "support": {
-        "issues": "https://github.com/axvilab/wiretap/issues",
-        "source": "https://github.com/axvilab/wiretap",
+        "issues": "https://github.com/axvilab/wiretap-laravel/issues",
+        "source": "https://github.com/axvilab/wiretap-laravel",
         "docs": "https://axvi.dev/projects/wiretap/docs"
     },
     "require": {
@@ -41,15 +41,15 @@
     },
     "autoload": {
         "psr-4": {
-            "Axvi\\Wiretap\\": "php/src/"
+            "Axvi\\Wiretap\\": "src/"
         },
         "files": [
-            "php/src/helpers.php"
+            "src/helpers.php"
         ]
     },
     "autoload-dev": {
         "psr-4": {
-            "Axvi\\Wiretap\\Tests\\": "php/tests/"
+            "Axvi\\Wiretap\\Tests\\": "tests/"
         }
     },
     "extra": {
@@ -60,7 +60,7 @@
         }
     },
     "scripts": {
-        "test": "phpunit -c php/phpunit.xml"
+        "test": "phpunit"
     },
     "config": {
         "sort-packages": true
