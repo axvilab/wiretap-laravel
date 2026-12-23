@@ -14,6 +14,31 @@ class RedactorTest extends TestCase
         return new Redactor(['*password*', '*token*', '*secret*', '*api_key*', 'authorization', 'cookie', 'set-cookie']);
     }
 
+    public function test_objects_are_masked_as_what_they_are_sent_as(): void
+    {
+        $user = new class implements \JsonSerializable
+        {
+            public function jsonSerialize(): array
+            {
+                return ['name' => 'Ann', 'email' => 'ann@x.test', 'phones' => [(object) ['phone' => '123', 'kind' => 'home']]];
+            }
+        };
+        $broken = new class implements \JsonSerializable
+        {
+            public function jsonSerialize(): never
+            {
+                throw new \LogicException('ann@x.test');
+            }
+        };
+
+        $sent = (new Redactor(['*email*', '*phone']))->redact(['user' => $user, 'list' => [$user], 'broken' => $broken]);
+
+        $masked = ['name' => 'Ann', 'email' => '***', 'phones' => [['phone' => '***', 'kind' => 'home']]];
+        $this->assertSame($masked, $sent['user']);
+        $this->assertSame([$masked], $sent['list']);
+        $this->assertSame(get_class($broken), $sent['broken']);
+    }
+
     public function test_patterns_match_by_part_and_ignore_case(): void
     {
         $r = $this->redactor();

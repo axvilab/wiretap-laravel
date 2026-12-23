@@ -182,8 +182,10 @@ final class SqlValues
             $this->begin();
         } elseif ($word === 'insert' || $word === 'into') {
             $scope['takesColumns'] = true;
-        } elseif ($word === 'values' && $scope['statement']) {
+        } elseif ($word === 'values' && ($scope['statement'] || $previous === '(')) {
             $this->end();
+            // `join (values (?, ?)) as t(mail, n)` is a statement too.
+            $scope['statement'] = true;
             $scope['takesColumns'] = false;
             $scope['rows'] = true;
         } elseif (isset(self::PARTS[$word]) && $scope['statement'] && ! ($word === 'from' && strtolower($previous) === 'distinct')) {

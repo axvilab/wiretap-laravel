@@ -97,6 +97,8 @@ class DatabaseValuesTest extends FeatureTestCase
                 $people()->whereJsonContains('data->phone', 'secret-30')->get();
                 $people()->whereFullText('email', 'secret-31')->get();
                 DB::select('select * from people where email = :who', ['who' => 'secret-32']);
+                $people()->whereAny(['name', 'email'], 'ilike', '%secret-33%')->get();
+                DB::select('select p.* from people p join (values (?, 1)) as t(mail, n) on t.mail = p.email', ['secret-34']);
                 $people()->where('name', 'ilike', 'ann')->get();
             }
             $people()->where('name', 'like', 'Ann%')->get();

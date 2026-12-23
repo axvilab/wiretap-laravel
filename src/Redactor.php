@@ -40,19 +40,39 @@ final class Redactor
     }
 
     /**
-     * The data with the value of every secret key masked, at any depth.
+     * The data with the value of every secret key masked, at any depth, those of an object too.
      */
     public function redact(array $data): array
     {
         foreach ($data as $key => $value) {
             if ($this->sensitive($key)) {
                 $data[$key] = self::MASK;
-            } elseif (is_array($value)) {
+
+                continue;
+            }
+            if (is_object($value)) {
+                $data[$key] = $value = static::plain($value);
+            }
+            if (is_array($value)) {
                 $data[$key] = $this->redact($value);
             }
         }
 
         return $data;
+    }
+
+    /**
+     * What an object, such as a model in a log's context, is sent as: what it turns into as JSON.
+     */
+    private static function plain(object $value): mixed
+    {
+        try {
+            $json = json_encode($value, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+
+            return is_string($json) ? json_decode($json, true) : get_class($value);
+        } catch (\Throwable) {
+            return get_class($value);
+        }
     }
 
     /**
@@ -109,6 +129,7 @@ final class Redactor
      * Query values: a value is masked when the SQL compares it with a secret column or writes it
      * there, such as `where lower("email") = ?` or `insert into users (email, password) values (?, ?)`,
      * and so are the secret keys of a JSON value.
+     * The same text elsewhere in the statement is masked with it.
      */
     public function bindings(string $sql, array $bindings): array
     {
@@ -117,9 +138,17 @@ final class Redactor
         // A statement that wasn't read right: which value is whose can't be told.
         $misread = $mentioned && array_is_list($bindings) && count($secret) !== count($bindings);
 
+        // A search over a name and an email gives both the same text: it is secret in both places.
+        $values = [];
+        foreach ($bindings as $key => $value) {
+            if (is_string($value) && $value !== '' && ($secret[is_string($key) ? ltrim($key, ':') : $key] ?? false)) {
+                $values[$value] = true;
+            }
+        }
+
         foreach ($bindings as $key => $value) {
             $name = is_string($key) ? ltrim($key, ':') : $key;
-            if ($misread || ($secret[$name] ?? false) || $this->sensitive($name)) {
+            if ($misread || ($secret[$name] ?? false) || $this->sensitive($name) || (is_string($value) && isset($values[$value]))) {
                 $bindings[$key] = self::MASK;
             } elseif (is_string($value) && in_array($value[0] ?? '', ['{', '['], true) && $this->mentioned($value)) {
                 $bindings[$key] = $this->body($value);

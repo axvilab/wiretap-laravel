@@ -7,7 +7,9 @@ Wiretap's server has [its own](https://github.com/axvilab/wiretap/blob/master/CH
 ### Security
 - Query values of a secret column are masked in every form of the SQL. Before, only `column = ?`, `like`, `in` and plain inserts were
   covered, and values were sent for `ilike`, a cast (`"email"::text like ?`), a function (`lower(email) = ?`), `between`, a JSON key
-  (`"data"->>'email' = ?`), `any(?)`, `? = email`, an alias, an upsert and more. The secret fields of a JSON value are masked too.
+  (`"data"->>'email' = ?`), `any(?)`, `? = email`, an alias, an upsert and more. The secret fields of a JSON value are masked too, and
+  so is the same text beside another column, as in a search over a name and an email.
+- The secret fields of an object are masked, such as those of a model in a log's context: `Log::info('Paid', ['user' => $user])`.
 - The text of a database error is sent without values, in exceptions, failed jobs, scheduled tasks and log lines. Before, it had the
   values Laravel puts into the SQL and those the database repeats, such as `Key (email)=(...) already exists` or `Duplicate entry '...'`.
   The SQLSTATE and the names of tables, columns and constraints stay.
