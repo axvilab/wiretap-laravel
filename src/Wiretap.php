@@ -38,9 +38,11 @@ class Wiretap
             spanId: TraceContext::newSpanId(),
             parentSpanId: $parent?->spanId,
             startedAt: $startedAt ?? microtime(true),
-            startMemory: memory_get_usage(true),
         );
         $frame->key = $key;
+        // The peak from here on is this frame's; the outer one keeps what it reached so far.
+        $outer?->reachedMemory(memory_get_peak_usage());
+        memory_reset_peak_usage();
         static::$stack[] = $frame;
 
         return $frame;
@@ -109,7 +111,7 @@ class Wiretap
         $frame->events[] = [
             'type' => $type,
             'ts' => microtime(true) - $frame->startedAt,
-            'data' => static::truncate(static::redactor()->redact($data), static::limit('max_string_bytes', 65536)),
+            'data' => static::truncate(static::redactor()->redact(SqlError::redact($data)), static::limit('max_string_bytes', 65536)),
         ];
     }
 
@@ -173,6 +175,8 @@ class Wiretap
 
         do {
             $top = array_pop(static::$stack);
+            $top->reachedMemory(memory_get_peak_usage());
+            static::current()?->reachedMemory($top->peakMemory);
             static::deliver($top);
         } while ($top !== $frame);
     }
@@ -247,6 +251,14 @@ class Wiretap
     }
 
     /**
+     * The SQL as it is sent: with `queries.bindings` set to 'none', without the values written into it.
+     */
+    public static function sql(string $sql): string
+    {
+        return config('wiretap.queries.bindings', 'all') === 'none' ? SqlValues::strip($sql) : $sql;
+    }
+
+    /**
      * Sends what is still open when the process stops before the end events: dd(), exit or a
      * fatal error in a request, job or command.
      */
@@ -270,7 +282,7 @@ class Wiretap
         }
 
         foreach (static::$stack as $frame) {
-            $frame->aborted = $reason;
+            $frame->aborted = SqlError::text($reason);
             if ($frame->kind === 'request' && $frame->status === null) {
                 $code = http_response_code();
                 $frame->status = $fatal ? 500 : (is_int($code) ? $code : null);
@@ -299,9 +311,12 @@ class Wiretap
         return round((microtime(true) - $frame->startedAt) * 1000, 2);
     }
 
+    /**
+     * The most memory PHP held while the frame was open, with what runs inside it.
+     */
     protected static function memory(Frame $frame): float
     {
-        return round((memory_get_usage(true) - $frame->startMemory) / 1024 / 1024, 2);
+        return round($frame->peakMemory / 1024 / 1024, 2);
     }
 
     protected static function buildRequestMeta(Frame $frame): array

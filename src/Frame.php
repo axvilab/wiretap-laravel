@@ -22,14 +22,21 @@ final class Frame
     /** What its end event names it by: a job's uuid, a command's name. */
     public string $key = '';
 
+    /** The most memory held while it was open, in bytes. */
+    public int $peakMemory = 0;
+
     public function __construct(
         public readonly string $kind,
         public readonly string $traceId,
         public readonly string $spanId,
         public readonly ?string $parentSpanId,
         public readonly float $startedAt,
-        public readonly int $startMemory,
     ) {}
+
+    public function reachedMemory(int $bytes): void
+    {
+        $this->peakMemory = max($this->peakMemory, $bytes);
+    }
 
     /**
      * The data of the first event of this type, or an empty array.

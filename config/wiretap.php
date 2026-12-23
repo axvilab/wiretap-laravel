@@ -74,6 +74,8 @@ return [
     'queries' => [
         'enabled' => true,
         'ignore' => [],
+        // 'none' sends the SQL without its values, those written into the SQL included.
+        'bindings' => 'all',
     ],
 
     'exceptions' => [

@@ -15,9 +15,12 @@ final class Redactor
     /** @var list<string> */
     private array $patterns;
 
+    private string $mention;
+
     public function __construct(array $patterns)
     {
         $this->patterns = array_values(array_map(fn ($pattern) => static::normalize((string) $pattern), $patterns));
+        $this->mention = static::mention($this->patterns);
     }
 
     public function sensitive(string|int $key): bool
@@ -103,20 +106,23 @@ final class Redactor
     }
 
     /**
-     * Query values: a value is masked when the SQL compares or inserts it into a secret column,
-     * such as `where "remember_token" = ?` or `insert into users (email, password) values (?, ?)`.
+     * Query values: a value is masked when the SQL compares it with a secret column or writes it
+     * there, such as `where lower("email") = ?` or `insert into users (email, password) values (?, ?)`,
+     * and so are the secret keys of a JSON value.
      */
     public function bindings(string $sql, array $bindings): array
     {
-        if (! array_is_list($bindings)) {
-            return $this->redact($bindings);
-        }
+        $mentioned = $this->mentioned($sql);
+        $secret = $mentioned ? SqlValues::secret($sql, $this) : [];
+        // A statement that wasn't read right: which value is whose can't be told.
+        $misread = $mentioned && array_is_list($bindings) && count($secret) !== count($bindings);
 
-        $columns = static::placeholderColumns($sql);
-        foreach ($bindings as $i => $value) {
-            $column = $columns[$i] ?? null;
-            if ($column !== null && $this->sensitive($column)) {
-                $bindings[$i] = self::MASK;
+        foreach ($bindings as $key => $value) {
+            $name = is_string($key) ? ltrim($key, ':') : $key;
+            if ($misread || ($secret[$name] ?? false) || $this->sensitive($name)) {
+                $bindings[$key] = self::MASK;
+            } elseif (is_string($value) && in_array($value[0] ?? '', ['{', '['], true) && $this->mentioned($value)) {
+                $bindings[$key] = $this->body($value);
             }
         }
 
@@ -124,40 +130,26 @@ final class Redactor
     }
 
     /**
-     * The column each `?` of the SQL stands for, where it can be told.
-     *
-     * @return list<string|null>
+     * Whether the text may hold a secret name: a quick look that spares reading most statements.
      */
-    public static function placeholderColumns(string $sql): array
+    private function mentioned(string $text): bool
     {
-        $segments = explode('?', $sql);
-        $count = count($segments) - 1;
-        $identifier = '[`"\[]?([A-Za-z_][A-Za-z0-9_]*)[`"\]]?';
+        return $this->patterns !== [] && preg_match($this->mention, $text) === 1;
+    }
 
-        if (preg_match('/^\s*insert\s+(?:ignore\s+)?into\s+\S+\s*\(([^)]*)\)\s*values\s*\(/i', $sql, $m)) {
-            $names = array_map(fn ($name) => trim($name, " \t\n\r`\"[]"), explode(',', $m[1]));
-            $columns = [];
-            for ($i = 0; $i < $count; $i++) {
-                $columns[] = $names[$i % count($names)] ?? null;
-            }
+    /**
+     * Matches text with the longest plain part of any pattern, such as `api_key` of `*api_key*`.
+     */
+    private static function mention(array $patterns): string
+    {
+        $parts = array_map(function (string $pattern) {
+            $plain = str_contains($pattern, '[') || str_contains($pattern, '\\') ? [''] : preg_split('/[*?]/', $pattern);
+            usort($plain, fn ($a, $b) => strlen($b) <=> strlen($a));
 
-            return $columns;
-        }
+            return str_replace('_', '[-_]', preg_quote($plain[0], '/'));
+        }, $patterns);
 
-        $columns = [];
-        $previous = null;
-        for ($i = 0; $i < $count; $i++) {
-            $before = $segments[$i];
-            if (preg_match('/' . $identifier . '\s*(?:=|!=|<>|<=|>=|<|>|\s+like|\s+not\s+like|\s+in\s*\()\s*$/i', $before, $m)) {
-                $previous = $m[1];
-            } elseif (! preg_match('/^\s*,\s*$/', $before)) {
-                // Not the next value of an `in (?, ?)` list either.
-                $previous = null;
-            }
-            $columns[] = $previous;
-        }
-
-        return $columns;
+        return '/' . implode('|', $parts) . '/i';
     }
 
     private static function normalize(string $key): string

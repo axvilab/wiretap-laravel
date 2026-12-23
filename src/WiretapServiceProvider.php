@@ -121,12 +121,16 @@ class WiretapServiceProvider extends ServiceProvider
             if (Wiretap::shouldIgnore('queries', $query->sql)) {
                 return;
             }
-            Wiretap::send('query', [
-                'sql' => $query->sql,
-                'bindings' => Wiretap::redactor()->bindings($query->sql, Wiretap::bindings($query->bindings)),
+            $data = [
+                'sql' => Wiretap::sql($query->sql),
                 'time_ms' => $query->time,
                 'connection' => $query->connectionName,
-            ]);
+            ];
+            // Left out rather than empty: the server then counts each query of a loop as different.
+            if (config('wiretap.queries.bindings', 'all') !== 'none') {
+                $data['bindings'] = Wiretap::redactor()->bindings($query->sql, Wiretap::bindings($query->bindings));
+            }
+            Wiretap::send('query', $data);
         });
     }
 
@@ -152,7 +156,7 @@ class WiretapServiceProvider extends ServiceProvider
         }
         Wiretap::send('exception', [
             'class' => get_class($e),
-            'message' => $e->getMessage(),
+            'message' => SqlError::text($e->getMessage(), $e),
             'file' => $e->getFile(),
             'line' => $e->getLine(),
             // Without the arguments of each call: they can hold the password given to Hash::check.
@@ -246,7 +250,7 @@ class WiretapServiceProvider extends ServiceProvider
             'attempt' => $job->attempts(),
         ];
         if ($exception !== null) {
-            $data['error'] = $exception->getMessage();
+            $data['error'] = SqlError::text($exception->getMessage(), $exception);
         }
         Wiretap::send('job.end', $data);
         Wiretap::finish($frame);
@@ -676,7 +680,7 @@ class WiretapServiceProvider extends ServiceProvider
                 if ($frame === null) return;
                 Wiretap::send('schedule.failed', [
                     'expression' => $event->task->expression,
-                    'error' => $event->exception->getMessage(),
+                    'error' => SqlError::text($event->exception->getMessage(), $event->exception),
                 ]);
                 Wiretap::finish($frame);
             });
@@ -809,9 +813,10 @@ class WiretapServiceProvider extends ServiceProvider
                 $context = $filtered ?? [];
             }
 
+            $exception = $event->context['exception'] ?? null;
             Wiretap::send('log', [
                 'level' => $event->level,
-                'message' => $event->message,
+                'message' => SqlError::text($event->message, $exception instanceof \Throwable ? $exception : null),
                 'context' => $context,
             ]);
         });

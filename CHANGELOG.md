@@ -2,6 +2,26 @@
 
 Wiretap's server has [its own](https://github.com/axvilab/wiretap/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+### Security
+- Query values of a secret column are masked in every form of the SQL. Before, only `column = ?`, `like`, `in` and plain inserts were
+  covered, and values were sent for `ilike`, a cast (`"email"::text like ?`), a function (`lower(email) = ?`), `between`, a JSON key
+  (`"data"->>'email' = ?`), `any(?)`, `? = email`, an alias, an upsert and more. The secret fields of a JSON value are masked too.
+- The text of a database error is sent without values, in exceptions, failed jobs, scheduled tasks and log lines. Before, it had the
+  values Laravel puts into the SQL and those the database repeats, such as `Key (email)=(...) already exists` or `Duplicate entry '...'`.
+  The SQLSTATE and the names of tables, columns and constraints stay.
+
+If the fields in your `mask_fields` are private, look over what your Wiretap server already keeps: older traces may hold their values.
+
+### Added
+- `'bindings' => 'none'` under `queries` in the config sends queries without any values. The default, `'all'`, changes nothing.
+
+### Changed
+- An exception in the log context is sent as its class, message, file and line.
+- The memory of a trace is the most PHP held while it ran, not how much it grew, which was almost always 0 under Octane. PHP's peak is
+  reset when a request, job, command or task starts.
+
 ## 0.2.2 - 2026-12-22
 
 - The package has its own repository, `axvilab/wiretap-laravel`, and its files are at the root. Nothing changes in how it is installed or works.
