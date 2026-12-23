@@ -2,7 +2,7 @@
 
 Wiretap's server has [its own](https://github.com/axvilab/wiretap/blob/master/CHANGELOG.md).
 
-## Unreleased
+## 0.2.3 - 2026-12-23
 
 ### Security
 - Query values of a secret column are masked in every form of the SQL. Before, only `column = ?`, `like`, `in` and plain inserts were
